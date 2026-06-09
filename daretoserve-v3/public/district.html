@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dare to Serve · District</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="hdr"></div>
+<div class="wrap">
+  <div class="hero">
+    <div class="hbadge"><i class="fas fa-sitemap"></i> District Oversight</div>
+    <h1 id="dName">District</h1>
+    <p id="dSub">Branch & officer performance.</p>
+  </div>
+  <div class="sg c4" id="statRow"></div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="dtab('branches',this)"><i class="fas fa-ranking-star"></i> Branches</button>
+    <button class="tab" onclick="dtab('officers',this)"><i class="fas fa-user-tie"></i> Officers</button>
+    <button class="tab" onclick="dtab('groups',this)"><i class="fas fa-layer-group"></i> Support Officer Groups</button>
+    <button class="tab" onclick="dtab('targets',this)"><i class="fas fa-bullseye"></i> Set Targets</button>
+    <button class="tab" onclick="dtab('reports',this)"><i class="fas fa-chart-line"></i> Reports</button>
+  </div>
+
+  <div class="pane active" id="pane-branches"><div class="card"><div class="stit"><div class="ico g"><i class="fas fa-ranking-star"></i></div>Branch League Table</div><div class="sdesc">Ranked by achievement % (cumulative actual ÷ cumulative plan to date). Click a branch to drill in.</div><div id="branchBox"></div></div>
+    <div id="drill" class="hidden"><div class="crumb"><a onclick="backList()"><i class="fas fa-arrow-left"></i> All branches</a> <i class="fas fa-chevron-right"></i> <span id="crumbBr"></span></div><div class="sg c4" id="brStat"></div><div class="card"><div class="stit"><div class="ico"><i class="fas fa-user-tie"></i></div>Officers</div><div id="brOff"></div></div></div>
+  </div>
+  <div class="pane" id="pane-officers"><div class="card"><div class="stit"><div class="ico g"><i class="fas fa-user-tie"></i></div>Officer Ranking — District-wide</div><div class="sdesc">All officers across your branches, ranked by achievement %.</div><div id="offBox"></div></div></div>
+  <div class="pane" id="pane-groups"><div class="card"><div class="stit"><div class="ico g"><i class="fas fa-layer-group"></i></div>Support Officer Groups</div><div class="sdesc">Branches grouped by their support officer, ranked by achievement %.</div><div id="grpBox"></div></div></div>
+  <div class="pane" id="pane-targets"><div class="card"><div class="stit"><div class="ico g"><i class="fas fa-bullseye"></i></div>Set Branch Targets (Bulk Upload)</div>
+    <div class="sdesc">Columns: <b>Branch, Type, SupportOfficer, Deposit, Accounts, HVC, SchoolFee, Visits</b>. Deposit-from-Referral target is auto-set to 10% of Deposit.</div>
+    <div class="row" style="margin-bottom:12px"><button class="btn bo bsm" onclick="downloadTemplate()"><i class="fas fa-download"></i> Download Template</button><label class="btn bo bsm" style="margin:0;cursor:pointer"><i class="fas fa-file-import"></i> Choose CSV<input type="file" id="csvFile" accept=".csv" style="display:none" onchange="parseCSV(this)"></label></div>
+    <div id="uploadPreview"></div></div></div>
+  <div class="pane" id="pane-reports"><div class="card"><div class="stit"><div class="ico g"><i class="fas fa-chart-line"></i></div>Reports</div>
+    <div class="row" style="margin:8px 0 14px"><div style="max-width:150px"><label>Period</label><select id="repPeriod" onchange="loadReport()"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="daily">Daily</option></select></div><div style="max-width:150px" id="weekWrap" class="hidden"><label>Week</label><select id="repWeek" onchange="loadReport()"><option value="1">Week 1</option><option value="2">Week 2</option><option value="3">Week 3</option><option value="4">Week 4</option><option value="5">Week 5</option></select></div><div style="max-width:170px" id="dayWrap" class="hidden"><label>Day</label><select id="repDay" onchange="loadReport()"></select></div><div style="flex:1"></div><button class="btn bo bsm" id="xlsBtn" onclick="exportReportExcel(LASTREP)" disabled><i class="fas fa-file-excel"></i> Excel</button><button class="btn bo bsm" id="pdfBtn" onclick="exportReportPDF(LASTREP)" disabled><i class="fas fa-file-pdf"></i> PDF</button></div>
+    <div class="muted" style="font-size:.72rem;margin-bottom:10px"><i class="fas fa-circle-info"></i> Generate a report, then download Excel or PDF to share via email or Telegram.</div>
+    <div id="reportBox"></div></div></div>
+</div>
+<div id="toast"></div>
+<script src="app.js"></script>
+<script>
+var S=requireRole('district'),DATA=null,PARSED=[];
+document.getElementById('hdr').innerHTML=renderHeader('District','fas fa-sitemap');
+function dtab(name,btn){document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('active');});btn.classList.add('active');document.querySelectorAll('.pane').forEach(function(p){p.classList.remove('active');});$('pane-'+name).classList.add('active');if(name==='targets')loadTargets();if(name==='reports')loadReport();}
+function statCard(label,val,sub,cls,pctv,fillcls){var bar=pctv!=null?'<div class="pbar"><div class="pfill '+(fillcls||'')+'" style="width:'+Math.min(100,pctv)+'%"></div></div>':'';return '<div class="sc '+(cls||'')+'"><div class="sv">'+val+'</div><div class="sl">'+label+'</div><div class="sx">'+(sub||'')+'</div>'+bar+'</div>';}
+
+async function load(){
+  try{DATA=await api('districtView');}catch(e){toast(e.message,'err');return;}
+  $('dName').textContent=DATA.district.name;
+  $('dSub').textContent=DATA.branchRows.length+' branches · Campaign target ETB '+fmtETB(DATA.district.depositTarget);
+  var t=DATA.distTotals,tg=DATA.distTargets;
+  $('statRow').innerHTML=
+    statCard('District Achievement',DATA.distAchieved.toFixed(1)+'%','Pace vs plan to date: '+DATA.distPct.toFixed(0)+'% '+paceTag(DATA.distPct),'gold',DATA.distAchieved,'gold')
+   +statCard('Deposit','ETB '+fmtETB(t.deposit),'target '+fmtETB(tg.deposit))
+   +statCard('Dep. from Referral','ETB '+fmtETB(t.refdeposit),'target '+fmtETB(tg.refdeposit))
+   +statCard('New Accounts',fmt(t.accounts),'target '+fmt(tg.accounts));
+  renderBranches();renderOfficers();renderGroups();
+}
+function renderBranches(){
+  $('branchBox').innerHTML='<div class="tw"><table><thead><tr><th>#</th><th>Branch</th><th>Type</th><th>Support Officer</th><th class="num">Achieved</th><th class="num">Pace</th><th class="num">Deposit</th><th class="num">Accounts</th><th class="num">Days</th></tr></thead><tbody>'
+   +DATA.branchRows.map(function(b,i){return '<tr class="click" onclick="drill(\''+b.id+'\')"><td><span class="rank '+rankCls(i)+'">'+(i+1)+'</span></td><td><b>'+b.name+'</b></td><td><span class="bdg bn">'+b.type+'</span></td><td class="muted">'+(b.supportOfficer||'—')+'</td><td class="num"><b>'+(b.achieved||0).toFixed(1)+'%</b></td><td class="num">'+b.pct.toFixed(0)+'% '+paceTag(b.pct)+'</td><td class="num">ETB '+fmtETB(b.totals.deposit)+'</td><td class="num">'+fmt(b.totals.accounts)+'</td><td class="num">'+b.reportedDays+'</td></tr>';}).join('')+'</tbody></table></div>';
+}
+function renderOfficers(){
+  var os=DATA.officerRows;
+  $('offBox').innerHTML=os.length?('<div class="tw"><table><thead><tr><th>#</th><th>Officer</th><th>Branch</th><th class="num">Achieved</th><th class="num">Pace</th><th class="num">Deposit</th><th class="num">Accounts</th></tr></thead><tbody>'+os.map(function(o,i){return '<tr><td><span class="rank '+rankCls(i)+'">'+(i+1)+'</span></td><td><b>'+o.name+'</b></td><td class="muted">'+o.branch+'</td><td class="num"><b>'+(o.achieved||0).toFixed(1)+'%</b></td><td class="num">'+o.pct.toFixed(0)+'% '+paceTag(o.pct)+'</td><td class="num">ETB '+fmtETB(o.totals.deposit)+'</td><td class="num">'+fmt(o.totals.accounts)+'</td></tr>';}).join('')+'</tbody></table></div>'):'<div class="empty"><i class="fas fa-inbox"></i><div>No officer data yet.</div></div>';
+}
+function renderGroups(){
+  var gs=DATA.groupRows;
+  $('grpBox').innerHTML=gs.length?('<div class="tw"><table><thead><tr><th>#</th><th>Support Officer</th><th class="num">Branches</th><th class="num">Achieved</th><th class="num">Pace</th><th class="num">Deposit</th><th class="num">Accounts</th></tr></thead><tbody>'+gs.map(function(g,i){return '<tr><td><span class="rank '+rankCls(i)+'">'+(i+1)+'</span></td><td><b>'+g.name+'</b></td><td class="num">'+g.branches+'</td><td class="num"><b>'+(g.achieved||0).toFixed(1)+'%</b></td><td class="num">'+g.pct.toFixed(0)+'% '+paceTag(g.pct)+'</td><td class="num">ETB '+fmtETB(g.totals.deposit)+'</td><td class="num">'+fmt(g.totals.accounts)+'</td></tr>';}).join('')+'</tbody></table></div>'):'<div class="empty"><i class="fas fa-layer-group"></i><div>No support officers assigned yet (set them in the targets upload).</div></div>';
+}
+async function drill(id){
+  try{var bv=await api('branchView',{qs:'branchId='+encodeURIComponent(id)});}catch(e){toast(e.message,'err');return;}
+  $('pane-branches').querySelector('.card').classList.add('hidden');$('drill').classList.remove('hidden');
+  $('crumbBr').textContent=bv.branch.name;
+  var t=bv.totals,tg=bv.targets;
+  $('brStat').innerHTML=statCard('Achievement',(bv.achieved||0).toFixed(1)+'%','Pace: '+bv.pct.toFixed(0)+'% '+paceTag(bv.pct),'gold',bv.achieved,'gold')+statCard('Deposit','ETB '+fmtETB(t.deposit),'target '+fmtETB(tg.deposit))+statCard('Dep. from Referral','ETB '+fmtETB(t.refdeposit),'target '+fmtETB(tg.refdeposit))+statCard('Accounts',fmt(t.accounts),'target '+fmt(tg.accounts));
+  var kpis=bv.kpis;
+  $('brOff').innerHTML=bv.officers.length?('<div class="tw"><table><thead><tr><th>#</th><th>Officer</th><th class="num">Achieved</th><th class="num">Pace</th>'+kpis.map(function(k){return '<th class="num">'+k.name.replace(/ \(ETB\)/,'').replace(/ \(>1,000 Birr\)/,'')+'</th>';}).join('')+'</tr></thead><tbody>'+bv.officers.map(function(o,i){return '<tr><td><span class="rank '+rankCls(i)+'">'+(i+1)+'</span></td><td><b>'+o.name+'</b></td><td class="num"><b>'+(o.achieved||0).toFixed(1)+'%</b></td><td class="num">'+o.pct.toFixed(0)+'%</td>'+kpis.map(function(k){var v=o.totals[k.key]||0;return '<td class="num">'+(k.unit==='ETB'?fmtETB(v):fmt(v))+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'):'<div class="empty"><i class="fas fa-inbox"></i><div>No officer data.</div></div>';
+}
+function backList(){$('drill').classList.add('hidden');$('pane-branches').querySelector('.card').classList.remove('hidden');}
+// targets upload
+function downloadTemplate(){var rows=[['Branch','Type','SupportOfficer','Deposit','Accounts','HVC','SchoolFee','Visits']];(DATA&&DATA.branchRows||[]).forEach(function(b){rows.push([b.name,b.type||'Standard',b.supportOfficer||'','','','','','']);});var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(',');}).join('\n');var blob=new Blob([csv],{type:'text/csv'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(DATA.district.name.replace(/\s+/g,'_'))+'_targets.csv';a.click();}
+function splitCSV(line){var o=[],c='',q=false;for(var i=0;i<line.length;i++){var ch=line[i];if(q){if(ch==='"'){if(line[i+1]==='"'){c+='"';i++;}else q=false;}else c+=ch;}else{if(ch==='"')q=true;else if(ch===','){o.push(c);c='';}else c+=ch;}}o.push(c);return o;}
+function parseCSV(input){var file=input.files[0];if(!file)return;var rd=new FileReader();rd.onload=function(e){var raw=e.target.result.replace(/^\uFEFF/,'').replace(/\r/g,'');var lines=raw.split('\n').filter(function(l){return l.trim();});if(!lines.length){toast('Empty file','err');return;}var H=splitCSV(lines[0]).map(function(h){return h.trim().toLowerCase().replace(/\s+/g,'');});var ix={branch:H.indexOf('branch'),type:H.indexOf('type'),supportofficer:H.indexOf('supportofficer'),deposit:H.indexOf('deposit'),accounts:H.indexOf('accounts'),hvc:H.indexOf('hvc'),schoolfee:H.indexOf('schoolfee'),visits:H.indexOf('visits')};if(ix.branch<0){toast('Missing Branch column — use the template header row','err');return;}PARSED=[];for(var i=1;i<lines.length;i++){var c=splitCSV(lines[i]);var r={branch:(c[ix.branch]||'').trim()};['type','supportofficer','deposit','accounts','hvc','schoolfee','visits'].forEach(function(f){if(ix[f]>=0)r[f]=(c[ix[f]]||'').trim();});if(r.branch)PARSED.push(r);}if(!PARSED.length){toast('No data rows found','err');return;}previewParsed();};rd.readAsText(file);}
+function previewParsed(){if(!PARSED.length){$('uploadPreview').innerHTML='<div class="empty"><i class="fas fa-file-csv"></i><div>No rows.</div></div>';return;}$('uploadPreview').innerHTML='<div class="muted" style="margin:10px 0 6px">Preview — '+PARSED.length+' rows.</div><div class="tw"><table><thead><tr><th>Branch</th><th>Type</th><th>Support Officer</th><th class="num">Deposit</th><th class="num">Accounts</th><th class="num">HVC</th><th class="num">SchoolFee</th><th class="num">Visits</th></tr></thead><tbody>'+PARSED.map(function(r){return '<tr><td><b>'+r.branch+'</b></td><td>'+(r.type||'—')+'</td><td>'+(r.supportofficer||'—')+'</td><td class="num">'+(r.deposit||'—')+'</td><td class="num">'+(r.accounts||'—')+'</td><td class="num">'+(r.hvc||'—')+'</td><td class="num">'+(r.schoolfee||'—')+'</td><td class="num">'+(r.visits||'—')+'</td></tr>';}).join('')+'</tbody></table></div><div style="margin-top:12px"><button class="btn bg" id="applyBtn" onclick="applyTargets()"><i class="fas fa-check"></i> Apply Targets</button></div>';}
+async function applyTargets(){var btn=$('applyBtn');btn.disabled=true;btn.innerHTML='<span class="ring"></span> Applying…';try{var res=await api('uploadTargets',{method:'POST',body:{rows:PARSED}});var m='Updated '+res.updated+' branches';if(res.unmatched&&res.unmatched.length)m+=' · unmatched: '+res.unmatched.slice(0,5).join(', ');toast(m);PARSED=[];await load();loadTargets();}catch(e){toast(e.message,'err');}btn.disabled=false;btn.innerHTML='<i class="fas fa-check"></i> Apply Targets';}
+async function loadTargets(){try{var bt=await api('branchTargets');}catch(e){return;}if(PARSED.length)return;$('uploadPreview').innerHTML='<div class="muted" style="margin:10px 0 6px">Current targets ('+bt.branches.length+' branches):</div><div class="tw"><table><thead><tr><th>Branch</th><th>Type</th><th>Support Officer</th><th class="num">Deposit</th><th class="num">Referral(10%)</th><th class="num">Accounts</th><th class="num">HVC</th><th class="num">SchoolFee</th><th class="num">Visits</th></tr></thead><tbody>'+bt.branches.map(function(b){return '<tr><td><b>'+b.name+'</b></td><td><span class="bdg bn">'+b.type+'</span></td><td class="muted">'+(b.supportOfficer||'—')+'</td><td class="num">'+fmt(b.deposit)+'</td><td class="num">'+fmt(b.refdeposit)+'</td><td class="num">'+fmt(b.accounts)+'</td><td class="num">'+fmt(b.hvc)+'</td><td class="num">'+fmt(b.schoolfee)+'</td><td class="num">'+fmt(b.visits)+'</td></tr>';}).join('')+'</tbody></table></div>';}
+var LASTREP=null;
+async function loadReport(){var period=$('repPeriod').value;$('weekWrap').classList.toggle('hidden',period!=='weekly');$('dayWrap').classList.toggle('hidden',period!=='daily');var qs='period='+period;if(period==='weekly')qs+='&week='+$('repWeek').value;if(period==='daily')qs+='&day='+($('repDay').value||'');try{var r=await api('report',{qs:qs});}catch(e){toast(e.message,'err');return;}LASTREP=r;if(period==='daily'&&$('repDay').options.length===0){if(r.dates&&r.dates.length){$('repDay').innerHTML=r.dates.map(function(d){return '<option value="'+d+'">'+d+'</option>';}).join('');$('repDay').value=r.dates[r.dates.length-1];return loadReport();}else $('repDay').innerHTML='<option value="">— no data —</option>';}$('xlsBtn').disabled=false;$('pdfBtn').disabled=false;var kpis=r.kpis;var label=period==='weekly'?('Week '+r.week):(period==='daily'?('Day '+(r.day||'—')):'Whole campaign');var sum='<div class="sg c3" style="margin-bottom:14px">'+kpis.map(function(k){var v=r.totals[k.key]||0;return statCard(k.name.replace(/ \(ETB\)/,''),(k.unit==='ETB'?'ETB '+fmtETB(v):fmt(v)),'');}).join('')+'</div>';var trend=r.trend.length?('<div class="tw"><table><thead><tr><th>Date</th>'+kpis.map(function(k){return '<th class="num">'+k.name.replace(/ \(ETB\)/,'')+'</th>';}).join('')+'</tr></thead><tbody>'+r.trend.map(function(t){return '<tr><td><b>'+t.date+'</b></td>'+kpis.map(function(k){var v=t.totals[k.key]||0;return '<td class="num">'+(k.unit==='ETB'?fmtETB(v):fmt(v))+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'):'<div class="empty"><i class="fas fa-inbox"></i><div>No data in this period.</div></div>';$('reportBox').innerHTML='<div class="muted" style="margin-bottom:8px">'+r.title+' · '+label+'</div>'+sum+trend;}
+load();
+</script>
+</body>
+</html>

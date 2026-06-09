@@ -1,0 +1,10 @@
+{
+  "name": "daretoserve-v3",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Bank of Abyssinia — Dare to Serve campaign system v3 (per-officer tracking, ranking, reports, Excel/PDF export, dual achievement/pace %, district CSV target upload)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.19.2", "pg": "^8.12.0" },
+  "engines": { "node": ">=18" }
+}

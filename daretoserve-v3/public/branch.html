@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dare to Serve · Branch</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="hdr"></div>
+<div class="wrap">
+  <div class="hero">
+    <div class="hbadge"><i class="fas fa-store"></i> Branch Workspace</div>
+    <h1 id="brName">Branch</h1>
+    <p id="brSub">Enter each officer's numbers and track campaign progress.</p>
+  </div>
+
+  <div class="sg c4" id="statRow"></div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="tab('entry',this)"><i class="fas fa-pen-to-square"></i> Daily Entry</button>
+    <button class="tab" onclick="tab('officers',this)"><i class="fas fa-ranking-star"></i> Officer Ranking</button>
+    <button class="tab" onclick="tab('roster',this)"><i class="fas fa-users"></i> Officers</button>
+    <button class="tab" onclick="tab('reports',this)"><i class="fas fa-chart-line"></i> Reports</button>
+  </div>
+
+  <!-- DAILY ENTRY -->
+  <div class="pane active" id="pane-entry">
+    <div class="card">
+      <div class="stit"><div class="ico g"><i class="fas fa-pen-to-square"></i></div>Today's Entry — by Officer</div>
+      <div class="sdesc">Enter each officer's <b>own</b> numbers for the day (today's increment only — the system adds them up). KPIs are set by Head Office.</div>
+      <div class="row" style="margin-bottom:12px">
+        <div style="max-width:190px"><label>Date</label><input type="date" id="entryDate"></div>
+      </div>
+      <div id="entryGridBox"></div>
+
+      <div class="card" style="margin-top:14px;background:var(--s2);box-shadow:none">
+        <div class="stit" style="font-size:.85rem"><div class="ico"><i class="fas fa-route"></i></div>Field Visits <span class="muted" style="font-weight:500">(optional — one row per visit)</span></div>
+        <div class="sdesc">Log each customer visit: account number, customer name, expected outcome and expected date.</div>
+        <div id="visitRows"></div>
+        <button class="btn bo bsm" type="button" onclick="addVisit()" style="margin-top:8px"><i class="fas fa-plus"></i> Add Visit</button>
+      </div>
+
+      <div style="margin-top:14px"><label>Remark</label><input type="text" id="remark" placeholder="e.g. school visit, outreach, public holiday…"></div>
+      <div style="margin-top:14px"><button class="btn bg" id="saveBtn" onclick="saveEntry()"><i class="fas fa-cloud-arrow-up"></i> Submit Day</button></div>
+      <div class="note" style="margin-top:14px"><b>NB:</b> Deposit and Deposit from Referral count <b>only</b> amounts mobilized from accounts opened during the campaign period.</div>
+    </div>
+  </div>
+
+  <!-- OFFICER RANKING -->
+  <div class="pane" id="pane-officers">
+    <div class="card">
+      <div class="stit"><div class="ico g"><i class="fas fa-ranking-star"></i></div>Officer Ranking</div>
+      <div class="sdesc">Your officers ranked by overall achievement (cumulative actual ÷ cumulative plan to date).</div>
+      <div id="offRankBox"></div>
+    </div>
+  </div>
+
+  <!-- ROSTER -->
+  <div class="pane" id="pane-roster">
+    <div class="card">
+      <div class="stit"><div class="ico"><i class="fas fa-users"></i></div>Branch Officers</div>
+      <div class="sdesc">Add the officers who will be tracked. One per line.</div>
+      <div id="rosterBox"></div>
+      <div class="row" style="margin-top:10px"><input id="newOfficer" placeholder="Officer full name" style="max-width:260px" onkeydown="if(event.key==='Enter')addOfficer()"><button class="btn bo bsm" onclick="addOfficer()"><i class="fas fa-plus"></i> Add</button></div>
+      <div style="margin-top:12px"><button class="btn bg" id="rosterSave" onclick="saveRoster()"><i class="fas fa-floppy-disk"></i> Save Officers</button></div>
+    </div>
+  </div>
+
+  <!-- REPORTS -->
+  <div class="pane" id="pane-reports">
+    <div class="card">
+      <div class="stit"><div class="ico g"><i class="fas fa-chart-line"></i></div>Reports</div>
+      <div class="row" style="margin:8px 0 14px">
+        <div style="max-width:150px"><label>Period</label><select id="repPeriod" onchange="loadReport()"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="daily">Daily</option></select></div>
+        <div style="max-width:150px" id="weekWrap" class="hidden"><label>Week</label><select id="repWeek" onchange="loadReport()"><option value="1">Week 1</option><option value="2">Week 2</option><option value="3">Week 3</option><option value="4">Week 4</option><option value="5">Week 5</option></select></div>
+        <div style="max-width:170px" id="dayWrap" class="hidden"><label>Day</label><select id="repDay" onchange="loadReport()"></select></div>
+        <div style="flex:1"></div>
+        <button class="btn bo bsm" id="xlsBtn" onclick="exportReportExcel(LASTREP)" disabled><i class="fas fa-file-excel"></i> Excel</button>
+        <button class="btn bo bsm" id="pdfBtn" onclick="exportReportPDF(LASTREP)" disabled><i class="fas fa-file-pdf"></i> PDF</button>
+      </div>
+      <div class="muted" style="font-size:.72rem;margin-bottom:10px"><i class="fas fa-circle-info"></i> Generate a report, then download Excel or PDF to share via email or Telegram.</div>
+      <div id="reportBox"></div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<script src="app.js"></script>
+<script>
+var S=requireRole('branch'),VIEW=null,ROSTER=[];
+document.getElementById('hdr').innerHTML=renderHeader('Branch','fas fa-store');
+function tab(name,btn){document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('active');});btn.classList.add('active');document.querySelectorAll('.pane').forEach(function(p){p.classList.remove('active');});$('pane-'+name).classList.add('active');if(name==='reports')loadReport();if(name==='roster')renderRoster();}
+function statCard(label,val,sub,cls,pctv,fillcls){var bar=pctv!=null?'<div class="pbar"><div class="pfill '+(fillcls||'')+'" style="width:'+Math.min(100,pctv)+'%"></div></div>':'';return '<div class="sc '+(cls||'')+'"><div class="sv">'+val+'</div><div class="sl">'+label+'</div><div class="sx">'+(sub||'')+'</div>'+bar+'</div>';}
+
+async function load(){
+  try{VIEW=await api('branchView');}catch(e){toast(e.message,'err');return;}
+  ROSTER=(VIEW.branch.officers||[]).slice();
+  $('brName').textContent=VIEW.branch.name;
+  $('brSub').textContent=VIEW.branch.districtName+' · '+(VIEW.branch.type||'Standard')+' branch';
+  renderStats();renderGrid();renderOffRank();
+  $('entryDate').value=new Date().toISOString().slice(0,10);
+}
+function renderStats(){
+  var t=VIEW.totals,tg=VIEW.targets;
+  $('statRow').innerHTML=
+    statCard('Overall Achievement',VIEW.achieved.toFixed(1)+'%','Pace vs plan to date: '+VIEW.pct.toFixed(0)+'% '+paceTag(VIEW.pct),'gold',VIEW.achieved,'gold')
+   +statCard('Deposit Mobilized','ETB '+fmtETB(t.deposit),'target '+fmtETB(tg.deposit),'',pctVsPlan(t.deposit,tg.deposit))
+   +statCard('Deposit from Referral','ETB '+fmtETB(t.refdeposit),'target '+fmtETB(tg.refdeposit),'',pctVsPlan(t.refdeposit,tg.refdeposit))
+   +statCard('New Accounts',fmt(t.accounts),'target '+fmt(tg.accounts),'',pctVsPlan(t.accounts,tg.accounts));
+}
+function pctVsPlan(actual,target){var plan=(target||0)/VIEW.days*VIEW.elapsed;return plan>0?(actual/plan*100):0;}
+
+// ---- per-officer entry grid ----
+function renderGrid(){
+  if(!ROSTER.length){$('entryGridBox').innerHTML='<div class="empty"><i class="fas fa-user-plus"></i><div>Add your officers first (Officers tab), then enter their daily numbers here.</div></div>';return;}
+  var kpis=VIEW.kpis;
+  var head='<tr><th>Officer</th>'+kpis.map(function(k){return '<th class="num">'+k.name.replace(/ \(ETB\)/,'').replace(/ \(>1,000 Birr\)/,'')+(k.unit==='ETB'?' (ETB)':'')+'</th>';}).join('')+'</tr>';
+  var body=ROSTER.map(function(name,oi){
+    return '<tr><td><b>'+name+'</b></td>'+kpis.map(function(k,ki){
+      return '<td class="num"><input type="number" min="0" step="'+(k.unit==='ETB'?'1000':'1')+'" id="g_'+oi+'_'+k.key+'" value="0" style="width:96px;text-align:right"></td>';
+    }).join('')+'</tr>';
+  }).join('');
+  $('entryGridBox').innerHTML='<div class="tw"><table><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>';
+}
+var visitSeq=0;
+function addVisit(p){p=p||{};var id='v'+(visitSeq++);var row=el('div','card');row.id=id;row.style.cssText='background:var(--s);padding:11px;margin-bottom:8px';
+  row.innerHTML='<div class="sg c2" style="gap:9px;margin:0"><div><label>Account No.</label><input id="'+id+'_acct" placeholder="e.g. 1000123456"></div><div><label>Customer Name</label><input id="'+id+'_cust" placeholder="Full name"></div><div><label>Expected Outcome</label><input id="'+id+'_out" placeholder="e.g. open payroll account"></div><div><label>Expected Date</label><input type="date" id="'+id+'_date"></div></div><div style="text-align:right;margin-top:6px"><button type="button" class="btn bo bsm" onclick="this.closest(\'.card\').remove()"><i class="fas fa-trash"></i> Remove</button></div>';
+  $('visitRows').appendChild(row);}
+function collectVisits(){var out=[];[].slice.call($('visitRows').children).forEach(function(row){var id=row.id;var a=($(id+'_acct')||{}).value||'',c=($(id+'_cust')||{}).value||'',o=($(id+'_out')||{}).value||'',d=($(id+'_date')||{}).value||'';if(a.trim()||c.trim())out.push({account:a.trim(),customer:c.trim(),outcome:o.trim(),date:d});});return out;}
+async function saveEntry(){
+  var date=$('entryDate').value;if(!date){toast('Pick a date','err');return;}
+  if(!ROSTER.length){toast('Add officers first','err');return;}
+  var officers=ROSTER.map(function(name,oi){var values={};VIEW.kpis.forEach(function(k){values[k.key]=parseFloat($('g_'+oi+'_'+k.key).value)||0;});return {name:name,values:values};});
+  var btn=$('saveBtn');btn.disabled=true;btn.innerHTML='<span class="ring"></span> Submitting…';
+  try{await api('submitEntry',{method:'POST',body:{date:date,officers:officers,visits:collectVisits(),remark:$('remark').value}});
+    toast('Submitted for '+date+' ✓');$('remark').value='';$('visitRows').innerHTML='';await load();
+  }catch(e){toast(e.message,'err');}
+  btn.disabled=false;btn.innerHTML='<i class="fas fa-cloud-arrow-up"></i> Submit Day';
+}
+// ---- officer ranking ----
+function renderOffRank(){
+  var os=VIEW.officers;
+  if(!os.length){$('offRankBox').innerHTML='<div class="empty"><i class="fas fa-inbox"></i><div>No officer data yet.</div></div>';return;}
+  var kpis=VIEW.kpis;
+  $('offRankBox').innerHTML='<div class="tw"><table><thead><tr><th>#</th><th>Officer</th><th class="num">Achieved</th><th class="num">Pace</th>'+kpis.map(function(k){return '<th class="num">'+k.name.replace(/ \(ETB\)/,'').replace(/ \(>1,000 Birr\)/,'')+'</th>';}).join('')+'</tr></thead><tbody>'
+   +os.map(function(o,i){return '<tr><td><span class="rank '+rankCls(i)+'">'+(i+1)+'</span></td><td><b>'+o.name+'</b></td><td class="num"><b>'+(o.achieved||0).toFixed(1)+'%</b></td><td class="num">'+o.pct.toFixed(0)+'% '+paceTag(o.pct)+'</td>'+kpis.map(function(k){var v=o.totals[k.key]||0;return '<td class="num">'+(k.unit==='ETB'?fmtETB(v):fmt(v))+'</td>';}).join('')+'</tr>';}).join('')
+   +'</tbody></table></div>';
+}
+// ---- roster ----
+function renderRoster(){
+  $('rosterBox').innerHTML=ROSTER.length?('<div class="tw"><table><tbody>'+ROSTER.map(function(n,i){return '<tr><td><b>'+n+'</b></td><td style="text-align:right"><button class="btn bo bsm" onclick="rmOfficer('+i+')"><i class="fas fa-trash"></i></button></td></tr>';}).join('')+'</tbody></table></div>'):'<div class="empty"><i class="fas fa-user-plus"></i><div>No officers yet.</div></div>';
+}
+function addOfficer(){var v=$('newOfficer').value.trim();if(!v)return;ROSTER.push(v);$('newOfficer').value='';renderRoster();}
+function rmOfficer(i){ROSTER.splice(i,1);renderRoster();}
+async function saveRoster(){var btn=$('rosterSave');btn.disabled=true;btn.innerHTML='<span class="ring"></span> Saving…';try{await api('saveOfficers',{method:'POST',body:{officers:ROSTER}});toast('Officers saved ✓');await load();renderRoster();}catch(e){toast(e.message,'err');}btn.disabled=false;btn.innerHTML='<i class="fas fa-floppy-disk"></i> Save Officers';}
+// ---- reports ----
+var LASTREP=null;
+async function loadReport(){
+  var period=$('repPeriod').value;
+  $('weekWrap').classList.toggle('hidden',period!=='weekly');
+  $('dayWrap').classList.toggle('hidden',period!=='daily');
+  var qs='period='+period;
+  if(period==='weekly')qs+='&week='+$('repWeek').value;
+  if(period==='daily')qs+='&day='+($('repDay').value||'');
+  try{var r=await api('report',{qs:qs});}catch(e){toast(e.message,'err');return;}
+  LASTREP=r;
+  // populate day picker once
+  if(period==='daily'&&$('repDay').options.length===0){
+    if(r.dates&&r.dates.length){$('repDay').innerHTML=r.dates.map(function(d){return '<option value="'+d+'">'+d+'</option>';}).join('');
+      $('repDay').value=r.dates[r.dates.length-1];return loadReport();}
+    else $('repDay').innerHTML='<option value="">— no data —</option>';
+  }
+  $('xlsBtn').disabled=false;$('pdfBtn').disabled=false;
+  var kpis=r.kpis;
+  var label=period==='weekly'?('Week '+r.week):(period==='daily'?('Day '+(r.day||'—')):'Whole campaign');
+  var sum='<div class="sg c3" style="margin-bottom:14px">'+kpis.map(function(k){var v=r.totals[k.key]||0;return statCard(k.name.replace(/ \(ETB\)/,''),(k.unit==='ETB'?'ETB '+fmtETB(v):fmt(v)),k.unit==='ETB'?'mobilized':'count');}).join('')+'</div>';
+  var trend=r.trend.length?('<div class="tw"><table><thead><tr><th>Date</th>'+kpis.map(function(k){return '<th class="num">'+k.name.replace(/ \(ETB\)/,'')+'</th>';}).join('')+'</tr></thead><tbody>'+r.trend.map(function(t){return '<tr><td><b>'+t.date+'</b></td>'+kpis.map(function(k){var v=t.totals[k.key]||0;return '<td class="num">'+(k.unit==='ETB'?fmtETB(v):fmt(v))+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'):'<div class="empty"><i class="fas fa-inbox"></i><div>No data in this period.</div></div>';
+  $('reportBox').innerHTML='<div class="muted" style="margin-bottom:8px">'+r.title+' · '+label+'</div>'+sum+trend;
+}
+load();
+</script>
+</body>
+</html>
